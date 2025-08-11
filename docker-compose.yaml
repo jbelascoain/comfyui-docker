@@ -1,0 +1,49 @@
+version: "3.8"
+# Compose file build variables set in .env
+services:
+  comfyui:
+    init: true
+    platform: linux/amd64
+    restart: unless-stopped
+    image: jbelascoain/comfyui:cu124-py311-v0.12
+
+    ## For Nvidia GPU's - You probably want to uncomment this
+    deploy:
+     resources:
+       reservations:
+         devices:
+           - driver: nvidia
+             count: all
+             capabilities: [gpu]
+    
+    devices:
+      - "/dev/dri:/dev/dri"
+    
+    # security_opt:
+    #   - "label=type:nvidia_container_t"
+              
+    volumes:
+      ## Workspace
+      - ./workspace:/workspace
+      
+    ports:
+        # ComfyUI web interface
+        - 3000:3001
+        # Code Server
+        - 7777:7777
+        # Application Manager
+        - 8000:8000
+        # Jupyter Lab
+        - 8888:8888
+        # RunPod File Uploader
+        - 2999:2999
+
+   
+    environment:
+        # - JUPYTER_LAB_PASSWORD=admin
+        - EXTRA_ARGS=--front-end-version Comfy-Org/ComfyUI_frontend@latest --preview-method auto
+        - CIVITAI_TOKEN=
+        - HF_TOKEN=
+        - RCLONE_DRIVE_ROOT_FOLDER_ID=
+# volumes:
+#   workspace:

@@ -3,7 +3,7 @@ variable "REGISTRY" {
 }
 
 variable "REGISTRY_USER" {
-    default = "ashleykza"
+    default = "jbelascoain"
 }
 
 variable "APP" {
@@ -11,7 +11,11 @@ variable "APP" {
 }
 
 variable "RELEASE" {
-    default = "v0.3.49"
+    default = "v0.3.45"
+}
+
+variable "COMFYUI_RELEASE" {
+    default = "v0.3.48"
 }
 
 variable "BASE_IMAGE_REPOSITORY" {
@@ -44,7 +48,7 @@ target "cu124-py311" {
         INDEX_URL                  = "https://download.pytorch.org/whl/cu124"
         TORCH_VERSION              = "2.6.0+cu124"
         XFORMERS_VERSION           = "0.0.29.post3"
-        COMFYUI_VERSION            = "${RELEASE}"
+        COMFYUI_VERSION            = "${COMFYUI_RELEASE}"
         APP_MANAGER_VERSION        = "1.2.2"
         CIVITAI_DOWNLOADER_VERSION = "2.1.0"
     }

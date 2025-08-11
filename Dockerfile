@@ -1,5 +1,5 @@
 ARG BASE_IMAGE
-FROM ${BASE_IMAGE}
+FROM ${BASE_IMAGE} AS base
 
 # Copy the build scripts
 WORKDIR /
@@ -18,13 +18,6 @@ RUN /install_app_manager.sh
 COPY app-manager/config.json /app-manager/public/config.json
 COPY --chmod=755 app-manager/*.sh /app-manager/scripts/
 
-# Install CivitAI Model Downloader
-ARG CIVITAI_DOWNLOADER_VERSION
-RUN /install_civitai_model_downloader.sh
-
-# Cleanup installation scripts
-RUN rm -f /install_*.sh
-
 # Remove existing SSH host keys
 RUN rm -f /etc/ssh/ssh_host_*
 
@@ -42,6 +35,12 @@ ENV VENV_PATH=${VENV_PATH}
 # Copy the scripts
 WORKDIR /
 COPY --chmod=755 scripts/* ./
+
+RUN /install_comfyui_extras.sh
+COPY input/* /ComfyUI/input/
+
+# Cleanup installation scripts
+RUN rm -f /install_*.sh
 
 # Start the container
 SHELL ["/bin/bash", "--login", "-c"]

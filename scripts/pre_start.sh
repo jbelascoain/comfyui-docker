@@ -2,13 +2,17 @@
 
 export PYTHONUNBUFFERED=1
 export APP="ComfyUI"
+if [[ -z ${WORKSPACE_PATH} ]]; then 
+    export WORKSPACE_PATH=$(findmnt -l | grep /workspace | awk '{print $1}')
+    echo "export WORKSPACE_PATH=${WORKSPACE_PATH}" >> /etc/rp_environment
+fi
 
 TEMPLATE_NAME="comfyui"
-TEMPLATE_VERSION_FILE="/workspace/${APP}/template.json"
+TEMPLATE_VERSION_FILE="${WORKSPACE_PATH}/${APP}/template.json"
 
 echo "TEMPLATE NAME: ${TEMPLATE_NAME}"
 echo "TEMPLATE VERSION: ${TEMPLATE_VERSION}"
-echo "VENV PATH: /workspace/${APP}/venv"
+echo "VENV PATH: ${WORKSPACE_PATH}/${APP}/venv"
 
 if [[ -e ${TEMPLATE_VERSION_FILE} ]]; then
     EXISTING_TEMPLATE_NAME=$(jq -r '.template_name // empty' "$TEMPLATE_VERSION_FILE")
@@ -35,6 +39,9 @@ save_template_json() {
 EOF
 }
 
+# Create logs directory
+mkdir -p ${WORKSPACE_PATH}/logs
+
 sync_directory() {
     local src_dir="$1"
     local dst_dir="$2"
@@ -45,8 +52,8 @@ sync_directory() {
     # Ensure destination directory exists
     mkdir -p "${dst_dir}"
 
-    # Check whether /workspace is fuse, overlay, or xfs
-    local workspace_fs=$(df -T /workspace | awk 'NR==2 {print $2}')
+    # Check whether ${WORKSPACE_PATH} is fuse, overlay, or xfs
+    local workspace_fs=$(findmnt -l | grep ${WORKSPACE_PATH} | awk '{print $3}')
     echo "SYNC: File system type: ${workspace_fs}"
 
     if [ "${workspace_fs}" = "fuse" ]; then
@@ -84,54 +91,54 @@ sync_directory() {
         else
             $tar_cmd | pv -s ${total_size} | $tar_extract_cmd
         fi
-
-    elif [ "${workspace_fs}" = "overlay" ] || [ "${workspace_fs}" = "xfs" ]; then
-        echo "SYNC: Using rsync for sync"
-        rsync -rlptDu "${src_dir}/" "${dst_dir}/"
     else
-        echo "SYNC: Unknown filesystem type (${workspace_fs}) for /workspace, defaulting to rsync"
+        echo "SYNC: Using rsync for sync"
         rsync -rlptDu "${src_dir}/" "${dst_dir}/"
     fi
 }
 
 sync_apps() {
-    # Only sync if the DISABLE_SYNC environment variable is not set
-    if [ -z "${DISABLE_SYNC}" ]; then
-        echo "SYNC: Syncing to persistent storage started"
+    # if [[ ! ${DISABLE_SYNC} = true ]]; then
+        if [[ -n ${WORKSPACE_PATH} ]]; then
+            echo "SYNC: Syncing to persistent storage started"
 
-        # Start the timer
-        start_time=$(date +%s)
+            # Start the timer
+            start_time=$(date +%s)
 
-        echo "SYNC: Sync 1 of 1"
-        sync_directory "/${APP}" "/workspace/${APP}"
-        save_template_json
-        echo "${VENV_PATH}" > "/workspace/${APP}/venv_path"
+            echo "SYNC: Sync 1 of 1"
+            sync_directory "/${APP}" "${WORKSPACE_PATH}/${APP}"
+            save_template_json
+            echo "${VENV_PATH}" > "${WORKSPACE_PATH}/${APP}/venv_path"
 
-        # End the timer and calculate the duration
-        end_time=$(date +%s)
-        duration=$((end_time - start_time))
+            cp /rclone.sh ${WORKSPACE_PATH}
 
-        # Convert duration to minutes and seconds
-        minutes=$((duration / 60))
-        seconds=$((duration % 60))
+            # End the timer and calculate the duration
+            end_time=$(date +%s)
+            duration=$((end_time - start_time))
 
-        echo "SYNC: Syncing COMPLETE!"
-        printf "SYNC: Time taken: %d minutes, %d seconds\n" ${minutes} ${seconds}
-    fi
+            # Convert duration to minutes and seconds
+            minutes=$((duration / 60))
+            seconds=$((duration % 60))
+
+            echo "SYNC: Syncing COMPLETE!"
+            printf "SYNC: Time taken: %d minutes, %d seconds\n" ${minutes} ${seconds}
+
+            fix_venvs
+
+        else
+            echo "mount /workspace volume or set WORKSPACE_PATH with the mounted volume path if you want to SYNC to a persistan volume"
+        fi
+    # fi
 }
 
 fix_venvs() {
     echo "VENV: Fixing venv..."
-    /fix_venv.sh /ComfyUI/venv /workspace/ComfyUI/venv
+    /fix_venv.sh /ComfyUI/venv ${WORKSPACE_PATH}/ComfyUI/venv
 }
 
 if [ "$(printf '%s\n' "$EXISTING_VERSION" "$TEMPLATE_VERSION" | sort -V | head -n 1)" = "$EXISTING_VERSION" ]; then
     if [ "$EXISTING_VERSION" != "$TEMPLATE_VERSION" ]; then
         sync_apps
-        fix_venvs
-
-        # Create logs directory
-        mkdir -p /workspace/logs
     else
         echo "SYNC: Existing version is the same as the template version, no syncing required."
     fi
@@ -141,7 +148,7 @@ fi
 
 # Start application manager
 cd /app-manager
-npm start > /workspace/logs/app-manager.log 2>&1 &
+npm start > ${WORKSPACE_PATH}/logs/app-manager.log 2>&1 &
 
 if [[ ${DISABLE_AUTOLAUNCH} ]]
 then
